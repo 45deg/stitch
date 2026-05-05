@@ -25,3 +25,5 @@ dist-ssr
 *.sw?
 
 examples/*
+!examples/generate-sample-screenshots.mjs
+!examples/sample_site_*.png
