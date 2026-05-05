@@ -1,4 +1,4 @@
-import { ImagePlus, Loader2, Sparkles, X } from 'lucide-react'
+import { ImagePlus, Loader2, RotateCcw, Sparkles, X } from 'lucide-react'
 import type { ProgressState } from '../stitcher'
 import type { LoadedImage } from '../types/app'
 
@@ -7,6 +7,7 @@ type ImagePanelProps = {
   images: LoadedImage[]
   progress: ProgressState | null
   onAddImages: () => void
+  onClear: () => void
   onRemoveImage: (image: LoadedImage) => void
   onRunStitch: () => void
 }
@@ -16,6 +17,7 @@ export function ImagePanel({
   images,
   progress,
   onAddImages,
+  onClear,
   onRemoveImage,
   onRunStitch,
 }: ImagePanelProps) {
@@ -23,7 +25,18 @@ export function ImagePanel({
     <div className="rounded-lg border border-[#d8d2c7] bg-white p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-[#151515]">Images</h2>
-        <span className="text-xs font-medium text-[#6a6258]">{images.length} loaded</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-[#6a6258]">{images.length} loaded</span>
+          <button
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#bdb5a7] bg-white text-[#5f594f] transition hover:bg-[#ebe6dc] disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={images.length === 0}
+            onClick={onClear}
+            title="Clear images"
+            type="button"
+          >
+            <RotateCcw size={15} />
+          </button>
+        </div>
       </div>
 
       <button

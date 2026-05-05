@@ -1,4 +1,5 @@
 import { Download, Loader2 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import type { ProgressState } from '../stitcher'
 import type { CanvasBackground, NormalizedPlacement, StitchResult } from '../types/app'
@@ -15,8 +16,8 @@ type CanvasPanelProps = {
   progressRatio: number
   renderedCanvasSize: { width: number; height: number }
   result: StitchResult | null
-  resultDataUrl: string | null
   onBackgroundChange: (background: CanvasBackground) => void
+  onDownload: () => void
   onHoveredImageChange: (imageId: string | null) => void
 }
 
@@ -31,10 +32,55 @@ export function CanvasPanel({
   progressRatio,
   renderedCanvasSize,
   result,
-  resultDataUrl,
   onBackgroundChange,
+  onDownload,
   onHoveredImageChange,
 }: CanvasPanelProps) {
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const previewBackground =
+    background === 'transparent' ? 'transparent' : background === 'white' ? '#ffffff' : '#000000'
+  const previewWidth = Math.max(1, Math.round(renderedCanvasSize.width))
+  const previewHeight = Math.max(1, Math.round(renderedCanvasSize.height))
+
+  useEffect(() => {
+    const canvas = previewCanvasRef.current
+    if (!canvas || !result) return
+
+    let cancelled = false
+    const context = canvas.getContext('2d')
+    if (!context) return
+    const previewContext = context
+
+    previewContext.clearRect(0, 0, canvas.width, canvas.height)
+    if (background !== 'transparent') {
+      previewContext.fillStyle = previewBackground
+      previewContext.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    async function drawPreview() {
+      for (const { image, x, y } of normalizedPlacements) {
+        const previewImage = new Image()
+        previewImage.src = image.url
+        await previewImage.decode()
+        if (cancelled) return
+
+        previewContext.drawImage(
+          previewImage,
+          x * canvasScale,
+          y * canvasScale,
+          image.width * canvasScale,
+          image.height * canvasScale,
+        )
+      }
+    }
+
+    void drawPreview()
+
+    return () => {
+      cancelled = true
+    }
+  }, [background, canvasScale, normalizedPlacements, previewBackground, previewHeight, previewWidth, result])
+
   return (
     <section className="flex min-h-[520px] min-w-0 flex-col overflow-hidden rounded-lg border border-[#d8d2c7] bg-white lg:min-h-0">
       <div className="flex items-center justify-between border-b border-[#e2ddd3] px-4 py-3">
@@ -54,15 +100,15 @@ export function CanvasPanel({
               </button>
             ))}
           </div>
-          {resultDataUrl ? (
-            <a
+          {result ? (
+            <button
               className="inline-flex h-9 items-center gap-2 rounded-md bg-[#252525] px-3 text-sm font-semibold text-white transition hover:bg-[#111]"
-              download="stitched.png"
-              href={resultDataUrl}
+              onClick={onDownload}
+              type="button"
             >
               <Download size={16} />
               PNG
-            </a>
+            </button>
           ) : null}
         </div>
       </div>
@@ -85,16 +131,19 @@ export function CanvasPanel({
           </div>
         ) : result ? (
           <div
-            className="relative shrink-0 rounded-sm"
+            className="relative shrink-0 overflow-hidden rounded-sm shadow-[0_12px_40px_rgba(0,0,0,0.18)]"
             style={{
+              backgroundColor: previewBackground,
               width: renderedCanvasSize.width,
               height: renderedCanvasSize.height,
             }}
           >
-            <img
-              alt="Stitched output"
-              className="h-full w-full rounded-sm object-fill shadow-[0_12px_40px_rgba(0,0,0,0.18)]"
-              src={resultDataUrl ?? ''}
+            <canvas
+              aria-label="Stitched output"
+              className="absolute inset-0 h-full w-full"
+              height={previewHeight}
+              ref={previewCanvasRef}
+              width={previewWidth}
             />
             {normalizedPlacements.map(({ image, x, y }) => (
               <div

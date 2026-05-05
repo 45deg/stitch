@@ -7,7 +7,7 @@ export const canvasBackgrounds: Array<{ label: string; value: CanvasBackground }
   { label: 'Black', value: 'black' },
 ]
 
-export function resultToDataUrl(result: StitchResultData, background: CanvasBackground) {
+function drawResultToCanvas(result: StitchResultData, background: CanvasBackground) {
   const canvas = document.createElement('canvas')
   canvas.width = result.width
   canvas.height = result.height
@@ -22,7 +22,7 @@ export function resultToDataUrl(result: StitchResultData, background: CanvasBack
 
   if (background === 'transparent') {
     context.putImageData(new ImageData(pixels, result.width, result.height), 0, 0)
-    return canvas.toDataURL('image/png')
+    return canvas
   }
 
   const imageCanvas = document.createElement('canvas')
@@ -39,5 +39,24 @@ export function resultToDataUrl(result: StitchResultData, background: CanvasBack
   imageContext.putImageData(new ImageData(pixels, result.width, result.height), 0, 0)
   context.drawImage(imageCanvas, 0, 0)
 
+  return canvas
+}
+
+export function resultToDataUrl(result: StitchResultData, background: CanvasBackground) {
+  const canvas = drawResultToCanvas(result, background)
   return canvas.toDataURL('image/png')
+}
+
+export function resultToBlob(result: StitchResultData, background: CanvasBackground) {
+  const canvas = drawResultToCanvas(result, background)
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        resolve(blob)
+      } else {
+        reject(new Error('Failed to export stitched PNG.'))
+      }
+    }, 'image/png')
+  })
 }

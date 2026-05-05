@@ -60,6 +60,8 @@ type FeaturePoint = {
   strength: number
 }
 
+type FeatureIndex = Map<number, FeaturePoint[]>
+
 export const defaultSettings: StitchSettings = {
   tolerance: 12,
   threshold: 0.97,
@@ -163,7 +165,7 @@ function buildFeaturePoints(image: StitchImage, settings: StitchSettings) {
   return features.sort((left, right) => right.strength - left.strength).slice(0, 7000)
 }
 
-function buildFeatureIndex(features: FeaturePoint[]) {
+function buildFeatureIndex(features: FeaturePoint[]): FeatureIndex {
   const index = new Map<number, FeaturePoint[]>()
 
   for (const feature of features) {
@@ -186,10 +188,9 @@ function findTranslationCandidates(
   a: StitchImage,
   b: StitchImage,
   aFeatures: FeaturePoint[],
-  bFeatures: FeaturePoint[],
+  bIndex: FeatureIndex,
   settings: StitchSettings,
 ) {
-  const bIndex = buildFeatureIndex(bFeatures)
   const votes = new Map<string, TranslationCandidate>()
 
   for (const aFeature of aFeatures) {
@@ -249,12 +250,12 @@ function findPairEdge(
   from: number,
   to: number,
   aFeatures: FeaturePoint[],
-  bFeatures: FeaturePoint[],
+  bIndex: FeatureIndex,
   settings: StitchSettings,
 ): PairEdge | null {
   let best: PairEdge | null = null
 
-  for (const roughCandidate of findTranslationCandidates(a, b, aFeatures, bFeatures, settings)) {
+  for (const roughCandidate of findTranslationCandidates(a, b, aFeatures, bIndex, settings)) {
     const { candidate, evaluation } = refineCandidate(a, b, roughCandidate, settings)
 
     if (evaluation.overlapPixels < settings.minOverlap || evaluation.score < settings.threshold) {
@@ -419,6 +420,7 @@ export async function stitchImages(
 ): Promise<StitchResultData> {
   const totalPairs = (images.length * (images.length - 1)) / 2
   const features: FeaturePoint[][] = []
+  const featureIndexes: FeatureIndex[] = []
   const edges: PairEdge[] = []
   let completedPairs = 0
 
@@ -428,7 +430,9 @@ export async function stitchImages(
       done: index,
       total: images.length,
     })
-    features.push(buildFeaturePoints(images[index], settings))
+    const imageFeatures = buildFeaturePoints(images[index], settings)
+    features.push(imageFeatures)
+    featureIndexes.push(buildFeatureIndex(imageFeatures))
     await onYield()
   }
 
@@ -440,7 +444,7 @@ export async function stitchImages(
         total: totalPairs,
       })
 
-      const edge = findPairEdge(images[from], images[to], from, to, features[from], features[to], settings)
+      const edge = findPairEdge(images[from], images[to], from, to, features[from], featureIndexes[to], settings)
       if (edge) edges.push(edge)
 
       completedPairs += 1

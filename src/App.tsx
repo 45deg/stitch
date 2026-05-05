@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AppHeader } from './components/AppHeader'
 import { CanvasPanel } from './components/CanvasPanel'
 import { ImagePanel } from './components/ImagePanel'
@@ -7,7 +7,7 @@ import { WarningsPanel } from './components/WarningsPanel'
 import { useCanvasPreview } from './hooks/useCanvasPreview'
 import { useImageStitcher } from './hooks/useImageStitcher'
 import type { CanvasBackground } from './types/app'
-import { resultToDataUrl } from './utils/canvas'
+import { resultToBlob } from './utils/canvas'
 
 export default function App() {
   const [hoveredImageId, setHoveredImageId] = useState<string | null>(null)
@@ -28,10 +28,6 @@ export default function App() {
     settings,
   } = useImageStitcher()
   const { canvasRef, canvasScale, normalizedPlacements, renderedCanvasSize } = useCanvasPreview(result, images)
-  const resultDataUrl = useMemo(
-    () => (result ? resultToDataUrl(result, canvasBackground) : null),
-    [canvasBackground, result],
-  )
 
   function openFilePicker() {
     inputRef.current?.click()
@@ -40,6 +36,18 @@ export default function App() {
   function handleClearImages() {
     clearImages()
     setHoveredImageId(null)
+  }
+
+  async function downloadResult() {
+    if (!result) return
+
+    const blob = await resultToBlob(result, canvasBackground)
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.download = 'stitched.png'
+    anchor.href = url
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   return (
@@ -52,7 +60,7 @@ export default function App() {
       }}
     >
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:h-full lg:min-h-0 lg:px-8">
-        <AppHeader imageCount={images.length} onAddImages={openFilePicker} onClear={handleClearImages} />
+        <AppHeader />
 
         <input
           ref={inputRef}
@@ -73,6 +81,7 @@ export default function App() {
               images={images}
               progress={progress}
               onAddImages={openFilePicker}
+              onClear={handleClearImages}
               onRemoveImage={removeImage}
               onRunStitch={runStitch}
             />
@@ -91,8 +100,8 @@ export default function App() {
             progressRatio={progressRatio}
             renderedCanvasSize={renderedCanvasSize}
             result={result}
-            resultDataUrl={resultDataUrl}
             onBackgroundChange={setCanvasBackground}
+            onDownload={downloadResult}
             onHoveredImageChange={setHoveredImageId}
           />
         </section>
