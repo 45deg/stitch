@@ -6,12 +6,15 @@ export type StitchImage = {
 }
 
 export type StitchSettings = {
+  fastMatch: boolean
   tolerance: number
   threshold: number
   minOverlap: number
   blockSize: number
   blockStep: number
   maxCandidates: number
+  maxPairNeighbors: number
+  exhaustivePairLimit: number
 }
 
 export type PairEdge = {
@@ -68,13 +71,24 @@ type FeaturePoint = {
 
 type FeatureIndex = Map<number, FeaturePoint[]>
 
+type PairCandidate = {
+  from: number
+  to: number
+  score: number
+}
+
+const maxFeatureBucketImages = 12
+
 export const defaultSettings: StitchSettings = {
+  fastMatch: true,
   tolerance: 12,
   threshold: 0.97,
   minOverlap: 8000,
   blockSize: 28,
   blockStep: 1,
   maxCandidates: 80,
+  maxPairNeighbors: 6,
+  exhaustivePairLimit: 8,
 }
 
 export function pixelOffset(width: number, x: number, y: number) {
@@ -188,6 +202,83 @@ function buildFeatureIndex(features: FeaturePoint[]): FeatureIndex {
   }
 
   return index
+}
+
+function pairKey(from: number, to: number) {
+  return `${from},${to}`
+}
+
+function allPairCandidates(imageCount: number): PairCandidate[] {
+  const pairs: PairCandidate[] = []
+
+  for (let from = 0; from < imageCount; from++) {
+    for (let to = from + 1; to < imageCount; to++) {
+      pairs.push({ from, to, score: 0 })
+    }
+  }
+
+  return pairs
+}
+
+function buildPairCandidates(featureIndexes: FeatureIndex[], imageCount: number, settings: StitchSettings) {
+  if (!settings.fastMatch || imageCount <= settings.exhaustivePairLimit) return allPairCandidates(imageCount)
+
+  const keyImages = new Map<number, Array<{ count: number; image: number }>>()
+
+  for (let image = 0; image < featureIndexes.length; image++) {
+    for (const [key, entries] of featureIndexes[image]) {
+      const images = keyImages.get(key)
+      const item = { count: entries.length, image }
+
+      if (images) {
+        images.push(item)
+      } else {
+        keyImages.set(key, [item])
+      }
+    }
+  }
+
+  const pairScores = new Map<string, PairCandidate>()
+
+  for (const images of keyImages.values()) {
+    if (images.length < 2 || images.length > maxFeatureBucketImages) continue
+
+    for (let left = 0; left < images.length; left++) {
+      for (let right = left + 1; right < images.length; right++) {
+        const from = Math.min(images[left].image, images[right].image)
+        const to = Math.max(images[left].image, images[right].image)
+        const key = pairKey(from, to)
+        const score = Math.min(images[left].count, images[right].count)
+        const candidate = pairScores.get(key)
+
+        if (candidate) {
+          candidate.score += score
+        } else {
+          pairScores.set(key, { from, to, score })
+        }
+      }
+    }
+  }
+
+  if (pairScores.size === 0) return allPairCandidates(imageCount)
+
+  const neighborLimit = Math.min(imageCount - 1, Math.max(1, Math.round(settings.maxPairNeighbors)))
+  const candidatesByImage = Array.from({ length: imageCount }, () => [] as PairCandidate[])
+
+  for (const candidate of pairScores.values()) {
+    candidatesByImage[candidate.from].push(candidate)
+    candidatesByImage[candidate.to].push(candidate)
+  }
+
+  const selected = new Map<string, PairCandidate>()
+
+  for (const candidates of candidatesByImage) {
+    for (const candidate of candidates.sort((left, right) => right.score - left.score).slice(0, neighborLimit)) {
+      selected.set(pairKey(candidate.from, candidate.to), candidate)
+    }
+  }
+
+  return [...selected.values()].sort((left, right) => right.score - left.score)
 }
 
 function findTranslationCandidates(
@@ -436,7 +527,6 @@ export async function stitchImages(
   onProgress: (progress: ProgressState) => void = () => {},
   onYield: () => Promise<void> = async () => {},
 ): Promise<StitchResultData> {
-  const totalPairs = (images.length * (images.length - 1)) / 2
   const features: FeaturePoint[][] = []
   const featureIndexes: FeatureIndex[] = []
   const edges: PairEdge[] = []
@@ -454,20 +544,21 @@ export async function stitchImages(
     await onYield()
   }
 
-  for (let from = 0; from < images.length; from++) {
-    for (let to = from + 1; to < images.length; to++) {
-      onProgress({
-        label: `${images[from].name} / ${images[to].name}`,
-        done: completedPairs,
-        total: totalPairs,
-      })
+  const pairCandidates = buildPairCandidates(featureIndexes, images.length, settings)
+  const totalPairs = pairCandidates.length
 
-      const edge = findPairEdge(images[from], images[to], from, to, features[from], featureIndexes[to], settings)
-      if (edge) edges.push(edge)
+  for (const { from, to } of pairCandidates) {
+    onProgress({
+      label: `${images[from].name} / ${images[to].name}`,
+      done: completedPairs,
+      total: totalPairs,
+    })
 
-      completedPairs += 1
-      await onYield()
-    }
+    const edge = findPairEdge(images[from], images[to], from, to, features[from], featureIndexes[to], settings)
+    if (edge) edges.push(edge)
+
+    completedPairs += 1
+    await onYield()
   }
 
   onProgress({ label: 'Building placement graph', done: totalPairs, total: totalPairs })

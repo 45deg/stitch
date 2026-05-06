@@ -133,9 +133,9 @@ export function useImageStitcher() {
 
     setError(null)
     setProgress({
-      label: 'Preparing image pairs',
+      label: 'Preparing image anchors',
       done: 0,
-      total: (images.length * (images.length - 1)) / 2,
+      total: images.length,
     })
 
     const worker = getWorker()
