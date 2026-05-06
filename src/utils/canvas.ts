@@ -1,5 +1,5 @@
 import type { CanvasBackground } from '../types/app'
-import type { StitchResultData } from '../stitcher'
+import type { ComposedStitchData } from '../stitcher'
 
 export const canvasBackgrounds: Array<{ label: string; value: CanvasBackground }> = [
   { label: 'Transparent', value: 'transparent' },
@@ -7,7 +7,7 @@ export const canvasBackgrounds: Array<{ label: string; value: CanvasBackground }
   { label: 'Black', value: 'black' },
 ]
 
-function drawResultToCanvas(result: StitchResultData, background: CanvasBackground) {
+function drawResultToCanvas(result: ComposedStitchData, background: CanvasBackground) {
   const canvas = document.createElement('canvas')
   canvas.width = result.width
   canvas.height = result.height
@@ -42,12 +42,12 @@ function drawResultToCanvas(result: StitchResultData, background: CanvasBackgrou
   return canvas
 }
 
-export function resultToDataUrl(result: StitchResultData, background: CanvasBackground) {
+export function resultToDataUrl(result: ComposedStitchData, background: CanvasBackground) {
   const canvas = drawResultToCanvas(result, background)
   return canvas.toDataURL('image/png')
 }
 
-export function resultToBlob(result: StitchResultData, background: CanvasBackground) {
+export function resultToBlob(result: ComposedStitchData, background: CanvasBackground) {
   const canvas = drawResultToCanvas(result, background)
 
   return new Promise<Blob>((resolve, reject) => {

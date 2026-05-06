@@ -5,7 +5,7 @@ import {
   type StitchResultData,
   type StitchSettings,
 } from '../stitcher'
-import type { LoadedImage, StitchResult } from '../types/app'
+import type { CanvasBackground, LoadedImage, StitchResult } from '../types/app'
 import { fileToLoadedImage, revokeLoadedImages } from '../utils/imageFiles'
 
 type StitchWorkerResponse =
@@ -18,6 +18,10 @@ type StitchWorkerResponse =
       result: StitchResultData
     }
   | {
+      type: 'exportComplete'
+      blob: Blob
+    }
+  | {
       type: 'error'
       message: string
     }
@@ -25,6 +29,11 @@ type StitchWorkerResponse =
 type ActiveStitchRun = {
   reject: (reason?: unknown) => void
   resolve: (result: StitchResultData) => void
+}
+
+type ActiveExportRun = {
+  reject: (reason?: unknown) => void
+  resolve: (blob: Blob) => void
 }
 
 const stitchCancelledMessage = 'Stitching cancelled.'
@@ -45,6 +54,7 @@ export function useImageStitcher() {
   const [error, setError] = useState<string | null>(null)
   const workerRef = useRef<Worker | null>(null)
   const activeRunRef = useRef<ActiveStitchRun | null>(null)
+  const activeExportRef = useRef<ActiveExportRun | null>(null)
 
   const canStitch = images.length >= 2 && !progress
   const progressRatio = useMemo(() => {
@@ -57,26 +67,36 @@ export function useImageStitcher() {
 
     const worker = new Worker(new URL('../stitcherWorker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<StitchWorkerResponse>) => {
-      const activeRun = activeRunRef.current
-      if (!activeRun) return
-
       if (event.data.type === 'progress') {
         setProgress(event.data.progress)
         return
       }
 
-      activeRunRef.current = null
-
       if (event.data.type === 'complete') {
+        const activeRun = activeRunRef.current
+        if (!activeRun) return
+        activeRunRef.current = null
         activeRun.resolve(event.data.result)
         return
       }
 
-      activeRun.reject(new Error(event.data.message))
+      if (event.data.type === 'exportComplete') {
+        activeExportRef.current?.resolve(event.data.blob)
+        activeExportRef.current = null
+        return
+      }
+
+      const activeRun = activeRunRef.current
+      activeRunRef.current = null
+      activeExportRef.current?.reject(new Error(event.data.message))
+      activeExportRef.current = null
+      activeRun?.reject(new Error(event.data.message))
     }
     worker.onerror = () => {
       activeRunRef.current?.reject(new Error('Stitching worker failed.'))
       activeRunRef.current = null
+      activeExportRef.current?.reject(new Error('Stitching worker failed.'))
+      activeExportRef.current = null
     }
     workerRef.current = worker
 
@@ -86,6 +106,8 @@ export function useImageStitcher() {
   function stopWorker() {
     activeRunRef.current?.reject(new Error(stitchCancelledMessage))
     activeRunRef.current = null
+    activeExportRef.current?.reject(new Error(stitchCancelledMessage))
+    activeExportRef.current = null
     workerRef.current?.terminate()
     workerRef.current = null
   }
@@ -135,6 +157,23 @@ export function useImageStitcher() {
     }
   }
 
+  async function exportResult(background: CanvasBackground) {
+    if (!result) throw new Error('No stitched result is available.')
+
+    const worker = getWorker()
+
+    return new Promise<Blob>((resolve, reject) => {
+      activeExportRef.current = { reject, resolve }
+      worker.postMessage({
+        type: 'export',
+        background,
+        imageIds: images.map((image) => image.id),
+        placements: result.placements,
+        settings: result.settings,
+      })
+    })
+  }
+
   function removeImage(image: LoadedImage) {
     getWorker().postMessage({ type: 'removeImages', ids: [image.id] })
     setImages((current) => current.filter((item) => item.id !== image.id))
@@ -148,6 +187,8 @@ export function useImageStitcher() {
 
     activeRunRef.current?.reject(new Error(stitchCancelledMessage))
     activeRunRef.current = null
+    activeExportRef.current?.reject(new Error(stitchCancelledMessage))
+    activeExportRef.current = null
     workerRef.current = null
 
     setImages([])
@@ -168,6 +209,7 @@ export function useImageStitcher() {
     canStitch,
     clearImages,
     error,
+    exportResult,
     images,
     progress,
     progressRatio,

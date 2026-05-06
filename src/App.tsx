@@ -7,7 +7,6 @@ import { WarningsPanel } from './components/WarningsPanel'
 import { useCanvasPreview } from './hooks/useCanvasPreview'
 import { useImageStitcher } from './hooks/useImageStitcher'
 import type { CanvasBackground } from './types/app'
-import { resultToBlob } from './utils/canvas'
 
 export default function App() {
   const [hoveredImageId, setHoveredImageId] = useState<string | null>(null)
@@ -18,6 +17,7 @@ export default function App() {
     canStitch,
     clearImages,
     error,
+    exportResult,
     images,
     progress,
     progressRatio,
@@ -41,7 +41,7 @@ export default function App() {
   async function downloadResult() {
     if (!result) return
 
-    const blob = await resultToBlob(result, canvasBackground)
+    const blob = await exportResult(canvasBackground)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.download = 'stitched.png'

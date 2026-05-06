@@ -1,4 +1,12 @@
-import { stitchImages, type ProgressState, type StitchImage, type StitchResultData, type StitchSettings } from './stitcher'
+import {
+  composeImages,
+  stitchImages,
+  type Placement,
+  type ProgressState,
+  type StitchImage,
+  type StitchResultData,
+  type StitchSettings,
+} from './stitcher'
 
 type CachedStitchImage = StitchImage & {
   id: string
@@ -18,6 +26,13 @@ type StitchWorkerRequest =
       imageIds: string[]
       settings: StitchSettings
     }
+  | {
+      type: 'export'
+      background: 'transparent' | 'white' | 'black'
+      imageIds: string[]
+      placements: Placement[]
+      settings: StitchSettings
+    }
 
 type StitchWorkerResponse =
   | {
@@ -27,6 +42,10 @@ type StitchWorkerResponse =
   | {
       type: 'complete'
       result: StitchResultData
+    }
+  | {
+      type: 'exportComplete'
+      blob: Blob
     }
   | {
       type: 'error'
@@ -40,6 +59,52 @@ type StitchWorkerScope = {
 
 const workerScope = self as unknown as StitchWorkerScope
 const imageCache = new Map<string, StitchImage>()
+
+function resolveImages(imageIds: string[]) {
+  return imageIds.map((id) => {
+    const image = imageCache.get(id)
+    if (!image) throw new Error('Cached image data is unavailable. Add the images again.')
+    return image
+  })
+}
+
+async function exportStitchedBlob(
+  images: StitchImage[],
+  placements: Placement[],
+  settings: StitchSettings,
+  background: 'transparent' | 'white' | 'black',
+) {
+  const result = composeImages(images, placements, settings)
+  const canvas = new OffscreenCanvas(result.width, result.height)
+  const context = canvas.getContext('2d')
+
+  if (!context) {
+    throw new Error('Canvas 2D context is unavailable.')
+  }
+
+  const pixels = new Uint8ClampedArray(result.data.length)
+  pixels.set(result.data)
+  const imageData = new ImageData(pixels, result.width, result.height)
+
+  if (background === 'transparent') {
+    context.putImageData(imageData, 0, 0)
+    return canvas.convertToBlob({ type: 'image/png' })
+  }
+
+  const imageCanvas = new OffscreenCanvas(result.width, result.height)
+  const imageContext = imageCanvas.getContext('2d')
+
+  if (!imageContext) {
+    throw new Error('Canvas 2D context is unavailable.')
+  }
+
+  context.fillStyle = background === 'white' ? '#ffffff' : '#000000'
+  context.fillRect(0, 0, result.width, result.height)
+  imageContext.putImageData(imageData, 0, 0)
+  context.drawImage(imageCanvas, 0, 0)
+
+  return canvas.convertToBlob({ type: 'image/png' })
+}
 
 workerScope.onmessage = async (event) => {
   try {
@@ -60,11 +125,14 @@ workerScope.onmessage = async (event) => {
       return
     }
 
-    const images = event.data.imageIds.map((id) => {
-      const image = imageCache.get(id)
-      if (!image) throw new Error('Cached image data is unavailable. Add the images again.')
-      return image
-    })
+    if (event.data.type === 'export') {
+      const images = resolveImages(event.data.imageIds)
+      const blob = await exportStitchedBlob(images, event.data.placements, event.data.settings, event.data.background)
+      workerScope.postMessage({ type: 'exportComplete', blob })
+      return
+    }
+
+    const images = resolveImages(event.data.imageIds)
 
     const result = await stitchImages(
       images,
@@ -73,7 +141,7 @@ workerScope.onmessage = async (event) => {
       async () => {},
     )
 
-    workerScope.postMessage({ type: 'complete', result }, [result.data.buffer])
+    workerScope.postMessage({ type: 'complete', result })
   } catch (caught) {
     workerScope.postMessage({
       type: 'error',

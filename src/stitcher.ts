@@ -32,13 +32,19 @@ export type Placement = {
 }
 
 export type StitchResultData = {
-  data: Uint8ClampedArray
   width: number
   height: number
   edges: PairEdge[]
   selectedEdges: PairEdge[]
   placements: Placement[]
+  settings: StitchSettings
   warnings: string[]
+}
+
+export type ComposedStitchData = {
+  data: Uint8ClampedArray
+  width: number
+  height: number
 }
 
 export type ProgressState = {
@@ -351,7 +357,7 @@ function calculatePlacements(edges: PairEdge[], imageCount: number) {
   return placements
 }
 
-function composeImages(images: StitchImage[], placements: Placement[], settings: StitchSettings) {
+function getCanvasBounds(images: StitchImage[], placements: Placement[]) {
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -366,8 +372,20 @@ function composeImages(images: StitchImage[], placements: Placement[], settings:
     maxY = Math.max(maxY, placement.y + image.height)
   }
 
-  const width = Math.ceil(maxX - minX)
-  const height = Math.ceil(maxY - minY)
+  return {
+    height: Math.ceil(maxY - minY),
+    minX,
+    minY,
+    width: Math.ceil(maxX - minX),
+  }
+}
+
+export function composeImages(
+  images: StitchImage[],
+  placements: Placement[],
+  settings: StitchSettings,
+): ComposedStitchData {
+  const { height, minX, minY, width } = getCanvasBounds(images, placements)
   const output = new Uint8ClampedArray(width * height * 4)
   const filled = new Uint8Array(width * height)
 
@@ -468,13 +486,15 @@ export async function stitchImages(
     return { x: 0, y: 0 }
   })
 
-  const composed = composeImages(images, connectedPlacements, settings)
+  const { height, width } = getCanvasBounds(images, connectedPlacements)
 
   return {
-    ...composed,
     edges,
+    height,
     selectedEdges,
+    settings,
     placements: connectedPlacements,
+    width,
     warnings,
   }
 }
