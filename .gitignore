@@ -1,3 +1,10 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+
 # Logs
 logs
 *.log
@@ -7,23 +14,30 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-.tmp-test
+# Environment & local overrides
 *.local
+
+# Test artifacts
+.tmp-test
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
+# OS files
+.DS_Store
+Thumbs.db
+
+# AI / agent config
+.agents
+
+# Examples — generated output (keep the script and sample PNGs)
 examples/*
 !examples/generate-sample-screenshots.mjs
 !examples/sample_site_*.png

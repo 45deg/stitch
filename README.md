@@ -1,75 +1,73 @@
-# React + TypeScript + Vite
+# Stitch
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A browser-based tool that stitches multiple overlapping screenshots into a single seamless image — no server upload required.
 
-Currently, two official plugins are available:
+Drop a series of partial screen captures, and Stitch will automatically detect overlapping regions, align them, and composite a full-page result you can download as PNG.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Automatic overlap detection** — feature-point matching finds the best alignment across every image pair.
+- **Runs entirely in the browser** — all image processing happens client-side using Web Workers; nothing is uploaded.
+- **Drag & drop or file picker** — add images however you prefer.
+- **Adjustable settings** — tolerance, threshold, minimum overlap, and more for tricky captures.
+- **Background options** — export with a transparent, white, or black background.
+- **Live canvas preview** — see the stitched result before downloading.
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+## Getting Started
 
-Note: This will impact Vite dev & build performances.
+### Prerequisites
 
-## Expanding the ESLint configuration
+- [Node.js](https://nodejs.org/) (v18 or later recommended)
+- [pnpm](https://pnpm.io/)
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Install
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+pnpm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### Development
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+pnpm dev
 ```
+
+Open the URL printed in the terminal (usually `http://localhost:5173`).
+
+### Build
+
+```bash
+pnpm build
+```
+
+The production bundle is written to `dist/`.
+
+### Test
+
+```bash
+pnpm test
+```
+
+### Lint
+
+```bash
+pnpm lint
+```
+
+## How It Works
+
+1. **Feature extraction** — each image is scanned for distinctive anchor points using a lightweight gradient-based detector.
+2. **Pair matching** — candidate image pairs are ranked by shared feature buckets, then each pair is evaluated by translating one image over the other and measuring pixel-level agreement.
+3. **Graph layout** — a maximum spanning tree over the best-scoring edges determines the final placement of every image on the canvas.
+4. **Compositing** — overlapping pixels are averaged (within tolerance) to produce a clean seam.
+
+## Tech Stack
+
+- [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
+- [Vite](https://vite.dev/)
+- [Tailwind CSS](https://tailwindcss.com/) v4
+- [Vitest](https://vitest.dev/) for testing
+
+## License
+
+[MIT](./LICENSE)

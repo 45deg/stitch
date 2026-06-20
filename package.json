@@ -1,7 +1,9 @@
 {
   "name": "stitch",
-  "private": true,
   "version": "0.0.1",
+  "description": "Browser-based tool that stitches overlapping screenshots into a single image",
+  "author": "45deg",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
